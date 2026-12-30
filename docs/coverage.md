@@ -69,13 +69,13 @@ unknown or inapplicable. Package status is separate from the snapshot.
 | Git | Current directory's `.git/hooks` including common hooks in linked worktrees, `~/.gitconfig` and `~/.config/git/config`. Separately flags executable `core.hooksPath`, `core.sshCommand`, `core.pager`, shell aliases starting with `!` and `credential.helper`. |
 | Claude Code | Hooks, permissions and MCP servers in `~/.claude/settings{,.local}.json`, `~/.claude.json`, home and project `.mcp.json`, and project `.claude/` files. |
 | Codex | MCP servers and sandbox mode in `~/.codex/config.toml`. Python 3.11+ parses TOML. Earlier versions parse a subset including dotted keys, tables, arrays and inline tables. Unsupported syntax can cause a skip. |
-| User bin directories | Executable files and links directly inside `~/.local/bin`, `~/bin` and `~/.cargo/bin` — where `curl \| sh` installers, `pipx`, `cargo install` and similar tools drop new commands. Only the top level is tracked, by name and digest (link target for links). |
+| User bin directories | Executable files and links directly inside `~/.local/bin`, `~/bin` and `~/.cargo/bin` — where `curl \| sh` installers, `pipx`, `cargo install` and similar tools drop new commands. Only the top level is tracked, by name and digest (link target for links). Files over 1 MiB are identified by size, mode and their first and last 64 KiB, so a same-size edit in the middle is missed. |
 | Ports | Visible listening TCP and bound UDP endpoints via numeric `ss` on Linux or `lsof` on macOS. |
 | Packages | Global npm manifests, Python dist-info METADATA in site/dist-packages, Homebrew receipts and cask metadata. Searches conventional prefixes under `/usr`, `/usr/local`, `/opt/homebrew`, `/home/linuxbrew/.linuxbrew`, `~/.local` and macOS `/Library/Frameworks/Python.framework/Versions`. |
 
 ## Limits
 
-These are indicators. Disabled units, sample hooks, comments and restrictive
+These are indicators. Disabled units, comments and restrictive
 settings can trigger findings. A digest cannot establish intent, who made a
 change, or whether an entry ran. The check can miss transient changes,
 unlisted accounts, nested groups, custom prefixes, virtual environments,
@@ -103,8 +103,8 @@ printed.
 
 Collectors make no network requests and request no privilege escalation.
 System commands use fixed argument lists, a four-second timeout and a
-combined 1 MiB output limit. Missing commands, nonzero exits (including some
-empty crontabs) and diagnostics count as skips. File reads reject special
+combined 1 MiB output limit. Missing commands, nonzero exits and
+diagnostics count as skips. File reads reject special
 files and symlinks, cap each regular file at 1 MiB and track its mode.
 Traversal stops at 16 nested levels. The entire inventory shares limits of
 50,000 directory entries and 128 MiB of file input. Each source can store up

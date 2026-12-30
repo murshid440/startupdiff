@@ -14,7 +14,6 @@ class Noise(Confined):
     def test_inert_hooks_and_sudoers(self):
         self.add(self.project / ".git/hooks/pre-commit.sample", "#!/bin/sh\n")
         self.add(self.project / ".git/hooks/pre-push", "#!/bin/sh\n")  # not executable
-        self.add(self.root / "etc/sudoers.d/README", "stock\n")
         self.add(self.root / "etc/sudoers.d/grant.bak", "stock\n")
         code, out = self.cli("scan", "--verbose")
         self.assertEqual(code, 0)
@@ -26,6 +25,14 @@ class Noise(Confined):
         code, out = self.cli("diff")
         self.assertEqual(code, 1)
         self.assertIn("added Git hook .git/hooks pre-push", out)
+
+    def test_sudoers_readme_is_read_by_sudo(self):
+        # sudo skips names with a dot or a trailing ~, but not README.
+        self.assertEqual(self.cli("snapshot")[0], 0)
+        self.add(self.root / "etc/sudoers.d/README", "demo ALL=(ALL) NOPASSWD: ALL\n")
+        code, out = self.cli("diff")
+        self.assertEqual(code, 1)
+        self.assertIn("added Sudo rules /etc/sudoers.d README", out)
 
     def test_empty_files_are_not_findings(self):
         self.add(self.home / ".bashrc", "\n  \n")

@@ -15,8 +15,8 @@
 - Realistic installer scenario tests: curl | sh, npm -g, AI agent
   session, clean install, large binaries.
 - Quieter `scan`: verified unchanged package files no longer force exit 1,
-  inert git hooks (`.sample`, non-executable) and stock `sudoers.d` names
-  are ignored, empty hooks/permissions/`authorized_keys` and read-only
+  inert git hooks (`.sample`, non-executable) and `sudoers.d` names that
+  sudo skips are ignored, empty hooks/permissions/`authorized_keys` and read-only
   sandbox mode grant nothing, "no crontab" and provably absent SSH homes
   are not unread gaps, connected UDP sockets are not listeners, log-read
   groups (`adm`, `systemd-journal`) are not access, settings key

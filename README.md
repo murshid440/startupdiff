@@ -33,13 +33,13 @@ redacted to counts; the tool never shows secrets.*
 Requires Python 3.9 or later.
 
 ```sh
-pipx install startupdiff        # or: uv tool install startupdiff
+pipx install git+https://github.com/murshid440/startupdiff
 ```
 
-From source, before the first PyPI release or to track `main`:
+Once a release is [on PyPI](https://pypi.org/project/startupdiff/):
 
 ```sh
-pipx install git+https://github.com/murshid440/startupdiff@v0.1.1
+pipx install startupdiff        # or: uv tool install startupdiff
 ```
 
 ## 30-second example

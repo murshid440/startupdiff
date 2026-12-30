@@ -31,7 +31,8 @@ steps below are done and a `v*` tag is pushed.
 2. Merge to `main` with CI green. Optionally rehearse: run the Publish
    workflow manually (`workflow_dispatch`) — it builds, runs
    `twine check --strict` and smoke-tests the wheel, but cannot publish
-   outside a tag.
+   outside a tag. The `release-files` artifact holds the `.pyz` and
+   `SHA256SUMS` for the GitHub release; only `python-dist` goes to PyPI.
 3. Tag and push: `git tag v0.1.1 && git push origin v0.1.1`. The workflow
    refuses to publish if the tag does not match the `pyproject.toml`
    version.

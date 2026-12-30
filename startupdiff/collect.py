@@ -597,7 +597,8 @@ class Inventory:
         for suffix in CRON_DIRS:
             self.source(etc + "/cron." + suffix, RUN, "Cron", True)
         self.source(etc + "/sudoers.d", ACCESS, "Sudo rules", True, undo="visudo -f <file>",
-                    ignore=lambda name: name == "README" or "." in name or name.endswith("~"))
+                    # sudo's own skip rule. It does read a file named README.
+                    ignore=lambda name: "." in name or name.endswith("~"))
         for base in (etc, "/usr/lib", "/usr/local/lib", "/run", "~/.config", "~/.local/share"):
             for scope in (("user",) if base.startswith("~") else ("system", "user")):
                 self.source(base + "/systemd/" + scope, RUN, "systemd unit or timer", True)
