@@ -127,7 +127,8 @@ class Inventory:
             if not isinstance(values, dict):
                 raise ValueError
             for server, config in values.items():
-                self.put(prefix + "\0" + key + "\0" + server, repr(config), key, server)
+                self.put(prefix + "\0" + key + "\0" + server,
+                         json.dumps(config, sort_keys=True, default=repr), key, server)
 
         check(doc)
         servers(doc, name, "mcp_servers" if toml else "mcpServers")
@@ -140,8 +141,12 @@ class Inventory:
                     servers(config, name + "\0projects\0" + project, "mcpServers")
         if toml or (name or path).endswith(("settings.json", "settings.local.json")):
             for key in (("sandbox_mode",) if toml else ("hooks", "permissions")):
-                if key in doc:
-                    self.put(name + "\0" + key, repr(doc[key]), key)
+                if key not in doc or doc[key] in ({}, [], ""):
+                    continue
+                if key == "sandbox_mode" and doc[key] == "read-only":
+                    continue
+                self.put(name + "\0" + key,
+                         json.dumps(doc[key], sort_keys=True, default=repr), key)
 
     def file(self, parent, leaf, name, parser):
         data, mode = read_at(parent, leaf)
@@ -159,8 +164,9 @@ class Inventory:
                                         ".mount", ".automount", ".swap", ".slice", ".device", ".scope")):
                 self.units[path] = unit_aliases(data)
         if parser == "lines":
-            count = data.count(b"\n") + int(bool(data) and not data.endswith(b"\n"))
-            self.put(name, mode.to_bytes(2, "big") + data, "lines " + str(count))
+            if data.strip():
+                count = data.count(b"\n") + int(not data.endswith(b"\n"))
+                self.put(name, mode.to_bytes(2, "big") + data, "lines " + str(count))
         else:
             self.put(name, mode.to_bytes(2, "big") + data)
         if parser == "git":
@@ -176,7 +182,7 @@ class Inventory:
         path = self.target / name if name else self.target
         self.links[path] = (dest, (self.label, digest(name) if name else ""))
 
-    def walk(self, fd, prefix, pattern, parser, depth=0):
+    def walk(self, fd, prefix, pattern, parser, depth=0, ignore=None):
         if depth > 16 or not os.fstat(fd).st_mode & 0o444:
             raise ValueError
         with os.scandir(fd) as entries:
@@ -185,6 +191,8 @@ class Inventory:
                 if self.remaining < 0 or self.bytes_left < 0:
                     raise ValueError
                 leaf = entry.name
+                if ignore and ignore(leaf):
+                    continue
                 if pattern and not fnmatch.fnmatchcase(leaf, pattern[0]):
                     continue
                 if parser == "cron" and not depth and leaf[5:] in CRON_DIRS:
@@ -199,18 +207,24 @@ class Inventory:
                             raise ValueError
                         child = os.open(leaf, DIR, dir_fd=fd)
                         try:
-                            self.walk(child, name, pattern[1:], parser, depth + 1)
+                            self.walk(child, name, pattern[1:], parser, depth + 1, ignore)
                         finally:
                             os.close(child)
                     elif len(pattern) > 1:
                         if not stat.S_ISREG(info.st_mode):
                             raise ValueError
+                    elif parser == "git-hooks" and (
+                            leaf.endswith(".sample")
+                            or not info.st_mode & 0o111):
+                        # Git only runs executable, non-sample hooks.
+                        # Making one executable later surfaces as added.
+                        continue
                     else:
                         self.file(fd, leaf, name, parser)
                 except ERRORS:
                     self.skip(name)
 
-    def source(self, path, level, title, tree=False, parser="", pattern="", undo=None, target=None):
+    def source(self, path, level, title, tree=False, parser="", pattern="", undo=None, target=None, ignore=None):
         label = title + " " + path
         if parser == "cron":
             label += "/cron.*"
@@ -230,7 +244,7 @@ class Inventory:
         try:
             if tree:
                 with directory(target) as fd:
-                    self.walk(fd, "", pattern.split("/") if pattern else [], parser)
+                    self.walk(fd, "", pattern.split("/") if pattern else [], parser, ignore=ignore)
             else:
                 with directory(target.parent) as fd:
                     if stat.S_ISLNK(os.stat(target.name, dir_fd=fd, follow_symlinks=False).st_mode):
@@ -250,6 +264,65 @@ class Inventory:
         except ERRORS:
             self.skip()
 
+    def bin_dirs(self):
+        # Where curl | sh installers, pipx and cargo install drop new
+        # commands. Top level only, executable entries only. Large
+        # binaries are identified by mode, size and head/tail digests so
+        # a multi-megabyte binary is tracked without reading it whole.
+        for path in ("~/.local/bin", "~/bin", "~/.cargo/bin"):
+            label = "Installed command " + path
+            self.start(label, OTHER, None)
+            self.paths[label] = path
+            self.target = self.home / path[2:]
+            try:
+                with directory(self.target) as fd:
+                    if not os.fstat(fd).st_mode & 0o444:
+                        raise ValueError
+                    with os.scandir(fd) as entries:
+                        for entry in entries:
+                            self.remaining -= 1
+                            if self.remaining < 0:
+                                raise ValueError
+                            leaf = entry.name
+                            try:
+                                info = os.stat(leaf, dir_fd=fd, follow_symlinks=False)
+                                if stat.S_ISLNK(info.st_mode):
+                                    dest = os.readlink(leaf, dir_fd=fd)
+                                    # The link target is the record; an
+                                    # uncovered target is not a read gap.
+                                    self.put(leaf, b"link\0" + os.fsencode(dest), "link")
+                                elif stat.S_ISREG(info.st_mode) and info.st_mode & 0o111:
+                                    mode = (info.st_mode & 0o7777).to_bytes(2, "big")
+                                    if info.st_size <= 1024 * 1024:
+                                        data, _ = read_at(fd, leaf)
+                                        self.bytes_left -= len(data)
+                                        if self.bytes_left < 0:
+                                            raise ValueError
+                                        self.put(leaf, mode + data)
+                                    else:
+                                        handle = os.open(
+                                            leaf, os.O_RDONLY | os.O_NOFOLLOW
+                                            | os.O_NONBLOCK | os.O_NOCTTY, dir_fd=fd)
+                                        try:
+                                            if not os.path.samestat(info, os.fstat(handle)):
+                                                raise ValueError
+                                            head = os.pread(handle, 65536, 0)
+                                            tail = os.pread(handle, 65536,
+                                                            info.st_size - 65536)
+                                        finally:
+                                            os.close(handle)
+                                        self.bytes_left -= len(head) + len(tail)
+                                        if self.bytes_left < 0:
+                                            raise ValueError
+                                        self.put(leaf, mode + info.st_size.to_bytes(8, "big")
+                                                 + head + tail)
+                            except ERRORS:
+                                self.skip(leaf)
+            except FileNotFoundError:
+                pass
+            except ERRORS:
+                self.skip()
+
     def hooks(self):
         try:
             with directory(self.project) as fd:
@@ -259,7 +332,7 @@ class Inventory:
                     self.start("Git hook .git/hooks", RUN, None)
                     return
                 if stat.S_ISDIR(info.st_mode):
-                    self.source(".git/hooks", RUN, "Git hook", True)
+                    self.source(".git/hooks", RUN, "Git hook", True, parser="git-hooks")
                     return
                 marker = read_at(fd, ".git", 4096)[0].rstrip(b"\r\n")
             if not marker.startswith(b"gitdir: "):
@@ -279,7 +352,7 @@ class Inventory:
             self.skip()
             return
         self.linked = True
-        self.source(".git/hooks", RUN, "Git hook", True, target=target / "hooks")
+        self.source(".git/hooks", RUN, "Git hook", True, parser="git-hooks", target=target / "hooks")
 
     def metadata(self, base, raw):
         if not raw or any(c in raw for c in (b"\0", b"\n", b"\r")):
@@ -336,21 +409,22 @@ class Inventory:
         tcp = proto == "TCP"
         args = (["/usr/sbin/lsof", "-Di", "-nP", "-i" + proto] +
                 (["-sTCP:LISTEN"] if tcp else []) if self.mac else
-                ["/usr/bin/ss", "-H", "-lnt" if tcp else "-anu"])
+                ["/usr/bin/ss", "-H", "-lnt" if tcp else "-lnu"])
         self.start("Listening " + proto + " port", OTHER,
                    " ".join(args if self.mac else args + ["-p"]))
         try:
             data = self.command(args + ["-Fn"] if self.mac else args)
             for line in data.splitlines():
                 if self.mac:
-                    if re.fullmatch(rb"p[0-9]+|f[0-9]+", line):
+                    if re.fullmatch(rb"p[0-9]+|f[0-9]+", line) or b"->" in line:
+                        # Connected UDP sockets are not listeners.
                         continue
                     if not line.startswith(b"n"):
                         raise ValueError
                     address = line[1:].split(b"->", 1)[0]
                 else:
                     parts = line.split()
-                    if len(parts) < 5 or parts[0] not in ((b"LISTEN",) if tcp else (b"UNCONN", b"ESTAB")):
+                    if len(parts) < 5 or parts[0] != (b"LISTEN" if tcp else b"UNCONN"):
                         raise ValueError
                     address = parts[3]
                 port = address.rsplit(b":", 1)[-1]
@@ -485,17 +559,25 @@ class Inventory:
                 if self.bytes_left < 0:
                     raise ValueError
                 self.covered[target / ".ssh/authorized_keys"] = self.label, digest(name)
-                self.put(name, mode.to_bytes(2, "big") + data, "keys", name)
+                if data.strip():
+                    self.put(name, mode.to_bytes(2, "big") + data, "keys", name)
             except FileNotFoundError:
                 pass
             except ERRORS:
-                self.skip(name)
+                try:
+                    os.stat(target / ".ssh/authorized_keys")
+                except (FileNotFoundError, NotADirectoryError):
+                    pass
+                except OSError:
+                    self.skip(name)
+                else:
+                    self.skip(name)
 
     def collect(self):
         etc = "/private/etc" if self.mac else "/etc"
         try:
             with directory(self.root) as fd:
-                self.merged_lib = os.readlink("lib", dir_fd=fd) in ("usr/lib", "/usr/lib")
+                self.merged_lib = os.readlink("lib", dir_fd=fd).removeprefix("./").rstrip("/") in ("usr/lib", "/usr/lib")
         except OSError:
             pass
         self.accounts()
@@ -514,7 +596,8 @@ class Inventory:
         self.source(etc, RUN, "Cron", True, "cron", "cron.*")
         for suffix in CRON_DIRS:
             self.source(etc + "/cron." + suffix, RUN, "Cron", True)
-        self.source(etc + "/sudoers.d", ACCESS, "Sudo rules", True, undo="visudo -f <file>")
+        self.source(etc + "/sudoers.d", ACCESS, "Sudo rules", True, undo="visudo -f <file>",
+                    ignore=lambda name: name == "README" or "." in name or name.endswith("~"))
         for base in (etc, "/usr/lib", "/usr/local/lib", "/run", "~/.config", "~/.local/share"):
             for scope in (("user",) if base.startswith("~") else ("system", "user")):
                 self.source(base + "/systemd/" + scope, RUN, "systemd unit or timer", True)
@@ -544,6 +627,7 @@ class Inventory:
             self.source(path, SETTINGS, "Agent config", path == ".claude", "json")
         self.source("~/.codex/config.toml", SETTINGS, "Agent config", parser="toml")
         self.packages()
+        self.bin_dirs()
         self.check_links()
         self.commands()
         return self

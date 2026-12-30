@@ -15,14 +15,14 @@ GROUPS = ("Runs by itself", "Grants access", "Changed settings", "Other")
 
 
 def snapshot(inv):
-    return {"version": 4, "context": digest(str(inv.home) + "\0" + str(inv.project)),
+    return {"version": 5, "context": digest(str(inv.home) + "\0" + str(inv.project)),
             "records": inv.records,
             "skipped": sorted((label, key, name) for (label, key), name in inv.skips.items())}
 
 
 def validate(old, inv):
     # A snapshot is untrusted too. Only render labels from the current inventory.
-    if (not isinstance(old, dict) or old.get("version") != 4 or
+    if (not isinstance(old, dict) or old.get("version") != 5 or
             old.get("context") != snapshot(inv)["context"] or
             not isinstance(old.get("records"), dict) or old["records"].keys() != inv.sources.keys()):
         raise ValueError
@@ -74,7 +74,7 @@ def suggestion(inv, label, key, filename, action, kind, undo):
     return ("visudo -f " if undo else "vi ") + destination
 
 
-def report(inv, old=None, saving=False, check_packages=True, compact=False):
+def report(inv, old=None, saving=False, check_packages=True, compact=False, scan=False):
     rows, skipped, counts = [], [], {}
     if old is not None:
         validate(old, inv)
@@ -140,7 +140,15 @@ def report(inv, old=None, saving=False, check_packages=True, compact=False):
                             undo += "  # server " + quoted(server)
                 elif kind:
                     title += " " + kind
-                if level < 2 and action != "removed":
+                path = inv.files.get((label, key), (None,))[0]
+                owned, modified = packages.get(path, ownership.UNKNOWN)
+                if packages.get(inv.unit_links.get((label, key))) == (True, False):
+                    owned, modified = True, False
+                if level < 2 and action != "removed" and not (
+                        scan and owned and modified is False):
+                    # Verified package files are stock system state, not a
+                    # scan finding. diff/run still flag them: an installer
+                    # adding a package-owned unit must exit 1.
                     risk = True
                 if compact and (label, key) in inv.quiet_accounts:
                     continue
@@ -148,12 +156,12 @@ def report(inv, old=None, saving=False, check_packages=True, compact=False):
                         or label.startswith("Listening ")
                         or (kind == "mcpServers" and label.endswith("~/.claude.json"))):
                     title += " #" + key[:12]
-                path = inv.files.get((label, key), (None,))[0]
-                owned, modified = packages.get(path, ownership.UNKNOWN)
-                if packages.get(inv.unit_links.get((label, key))) == (True, False):
-                    owned, modified = True, False
-                if compact and level == OTHER and kind != "link" and (
-                        label.startswith("Listening ") or (owned and modified is False)):
+                if compact and level == OTHER and (
+                        label.startswith("Installed command ")
+                        or (label.startswith(("npm ", "Scoped npm ", "pip ", "brew "))
+                            and (inv.mac or " ~/" in label))
+                        or (kind != "link" and (label.startswith("Listening ")
+                                                or (owned and modified is False)))):
                     other_counts[label] = other_counts.get(label, 0) + 1
                     continue
                 rows.append({"group": GROUPS[level], "action": action, "item": title,
@@ -198,8 +206,7 @@ def display(result, machine, scan=False, show_all=False, verbose=False, accounts
         for label, count in sorted(summaries.items()):
             print("  {} {} (--all)".format(count, label))
         if hidden:
-            print("  {} unchanged package files ({} flagged, --all)".format(
-                hidden, hidden if group in GROUPS[:2] else 0))
+            print("  {} unchanged package files (--all)".format(hidden))
     if accounts:
         print("{} other accounts and groups (--all)".format(accounts))
     elif not rows and not result.get("other_counts") and not result["snapshot_saved"] and not result["unread"]:
@@ -230,7 +237,18 @@ def main(argv=None, *, factory=None, folder=None):
 
 def run_cli(argv, factory, folder):
     args = list(sys.argv[1:] if argv is None else argv)
-    parser = argparse.ArgumentParser(prog="startupdiff", usage="startupdiff [--json] [--verbose] [--all] {snapshot,diff,scan,run -- COMMAND ...}")
+    if args in (["--version"], ["-V"]):
+        try:
+            from importlib.metadata import version
+            release = version("startupdiff")
+        except Exception:
+            try:
+                from ._version import VERSION as release
+            except Exception:
+                release = "unknown"
+        print("startupdiff " + release)
+        return 0
+    parser = argparse.ArgumentParser(prog="startupdiff", usage="startupdiff [--json] [--verbose] [--all] {snapshot,diff,scan,run -- COMMAND ...} | startupdiff --version")
     parser.add_argument("action", choices=["snapshot", "diff", "scan", "run"])
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--all", action="store_true")
@@ -246,8 +264,8 @@ def run_cli(argv, factory, folder):
         parser.error("use run -- COMMAND ...")
     try:
         if factory is None:
-            home = Path(os.environ["HOME"])
-            project = Path.cwd()
+            home = Path(os.environ["HOME"]).resolve()
+            project = Path.cwd().resolve()
             if not home.is_absolute() or ".." in home.parts:
                 raise ValueError
             base = os.environ.get("XDG_STATE_HOME") or home / ".local/state"
@@ -273,7 +291,7 @@ def run_cli(argv, factory, folder):
         saving = opts.action == "snapshot"
         scan = opts.action == "scan"
         compact = scan and not opts.all and not opts.json
-        result, code = report(inv, None if saving else old, saving, scan or opts.json, compact)
+        result, code = report(inv, None if saving else old, saving, scan or opts.json, compact, scan)
         if command:
             result["command_exit"] = status
             if status and not code:

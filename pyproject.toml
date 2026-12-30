@@ -1,17 +1,29 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "startupdiff"
-version = "0.1.0"
-description = "Scan startup and access settings or compare them before and after a command"
+version = "0.1.1"
+description = "See what installers and agents leave behind: compare startup and access settings before and after a command"
 requires-python = ">=3.9"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["security", "persistence", "audit", "cron", "systemd", "launchd", "ssh", "mcp", "cli", "linux", "macos"]
 readme = "README.md"
 dependencies = []
 authors = [{name = "Murshid"}]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Topic :: System :: Monitoring",
+    "Topic :: System :: Systems Administration",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -24,6 +36,7 @@ classifiers = [
 Homepage = "https://github.com/murshid440/startupdiff"
 Repository = "https://github.com/murshid440/startupdiff"
 Issues = "https://github.com/murshid440/startupdiff/issues"
+Changelog = "https://github.com/murshid440/startupdiff/blob/main/CHANGELOG.md"
 
 [project.scripts]
 startupdiff = "startupdiff.__main__:main"

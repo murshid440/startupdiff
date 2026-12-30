@@ -67,7 +67,9 @@ class Fixture(Confined):
             self.project: [".git/hooks/pre-commit", ".claude/commands/start.md"]}
         for base, files in paths.items():
             for file in files:
-                self.add(base / file)
+                added = self.add(base / file)
+                if file.endswith("hooks/pre-commit"):
+                    added.chmod(0o755)
         code, result = self.cli("scan", "--json")
         self.assertEqual(code, 1)
         rows = json.loads(result)
@@ -110,7 +112,7 @@ class Fixture(Confined):
         for self.platform in ("linux", "darwin"):
             def fake(args):
                 self.assertIsInstance(args, list)
-                if "-anu" in args or "-iUDP" in args:
+                if "-lnu" in args or "-iUDP" in args:
                     return (b"UNCONN 0 0 *:1234 *:*\nESTAB 0 0 *:4321 *:90"
                             if self.platform == "linux" else b"p23\nn*:1234\nn*:4321->*:90\n")
                 return {"dscl": b"", "crontab": SECRET.encode(), "ss": b"LISTEN 0 20 *:1234 *:*",
@@ -121,9 +123,10 @@ class Fixture(Confined):
             self.assertIn("User crontab", out)
             for proto in ("TCP", "UDP"):
                 self.assertIn("Listening " + proto + " port 1234", out)
-            self.assertIn("Listening UDP port 4321", out)
+            # Connected UDP sockets are not listeners.
+            self.assertNotIn("4321", out)
             self.assertEqual(out.count("undo: /usr/bin/ss" if self.platform == "linux"
-                                       else "undo: /usr/sbin/lsof"), 3)
+                                       else "undo: /usr/sbin/lsof"), 2)
             self.assertNotIn("stop", out)
 
     def test_failed_commands(self):
@@ -141,14 +144,17 @@ class Fixture(Confined):
         self.add(self.home / ".codex/config.toml",
                  'sandbox_mode="read-only"\n[mcp_servers.sample]\ncommand="' + SECRET + '"')
         data = self.cli("scan")[1]
-        for term in ("hooks", "permissions", "MCP server", "sandbox mode", ".claude"):
+        # Empty hooks/permissions and read-only sandbox grant nothing.
+        for term in ("permissions", "MCP server", ".claude"):
             self.assertIn(term, data)
+        self.assertNotIn("hooks", data)
+        self.assertNotIn("sandbox mode", data)
         self.assertEqual(data.count("MCP server"), 2)
         self.cli("snapshot")
         self.add(path, '{"hooks":{"PostToolUse": ["' + SECRET + '"]}, "permissions":{}}')
         code, data = self.cli("diff")
         self.assertEqual(code, 1)
-        self.assertIn("changed Agent config ~/.claude/settings.json hooks", data)
+        self.assertIn("added Agent config ~/.claude/settings.json hooks", data)
         self.assertNotIn("permissions", data)
 
     def test_invalid_json(self):
@@ -425,7 +431,7 @@ sandbox_mode = 'ignore'
         meta = common / "worktrees/demo"
         marker = self.add(self.project / ".git", "gitdir: ../main/.git/worktrees/demo\n")
         shared = self.add(meta / "commondir", "../..\n")
-        self.add(common / "hooks/pre-commit")
+        self.add(common / "hooks/pre-commit").chmod(0o755)
         for location in ("../main/.git/worktrees/demo", str(meta)):
             marker.write_text("gitdir: " + location)
             code, out = self.cli("scan", "--verbose")

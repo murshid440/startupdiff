@@ -139,6 +139,9 @@ def capture(argv, timeout=4, limit=LIMIT, cwd="/"):
                           for path in argv[4:]}
                 if status == sum(line in misses for line in out.splitlines()):
                     return out
+            if argv == ["/usr/bin/crontab", "-l"] and status == 1 and \
+                    err.strip().startswith(b"no crontab for "):
+                return b""
             if status or err:
                 raise ValueError
             return out

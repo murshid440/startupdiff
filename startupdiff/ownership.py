@@ -39,6 +39,8 @@ def dpkg(command, files, fallback=True):
         if lines is None:
             continue
         for line in lines:
+            if line.startswith("diversion by "):
+                continue
             package, sep, path = line.partition(": ")
             if not sep or path not in batch or not re.fullmatch(r"[a-z0-9][a-z0-9.+:-]*", package):
                 break
@@ -80,6 +82,11 @@ def dpkg(command, files, fallback=True):
                     path = "/" + name
                     if sep and path in pending and re.fullmatch("[0-9a-f]{32}", checksum):
                         result[path] = (True, checksum != files[path][0])
+                if lines is not None:
+                    # Owned, but the package records no checksum for it.
+                    # That is known ownership, not a verification failure.
+                    for path in packages[package] - result.keys():
+                        result[path] = (True, None)
     return result
 
 
@@ -126,7 +133,8 @@ def check(inv):
     files = {path: hashes for path, *hashes in inv.files.values()
              if all(visible(part) == part for part in path.split("/"))}
     if inv.mac:
-        return {}, True
+        # No package filter is attempted on macOS; that is not a failure.
+        return {}, False
     if not files:
         return {}, bool(inv.files)
     try:
@@ -146,4 +154,4 @@ def check(inv):
         if results.get(path) == (True, None) and (
                 target is None or results.get(target) == (True, False)):
             results[path] = (True, False)
-    return results, len(results) != len(inv.files) or UNKNOWN in results.values()
+    return results, len(results) != len(files) or UNKNOWN in results.values()

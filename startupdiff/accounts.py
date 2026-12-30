@@ -4,8 +4,10 @@ import os
 
 from .safe import directory, read_at
 
-PRIVILEGED = {"sudo", "wheel", "admin", "docker", "lxd", "disk", "shadow", "adm",
-              "root", "libvirt", "kvm", "systemd-journal", "incus-admin"}
+# Log-read groups (adm, systemd-journal) are deliberately absent:
+# membership still surfaces in the group record, just not as access.
+PRIVILEGED = {"sudo", "wheel", "admin", "docker", "lxd", "disk", "shadow",
+              "root", "libvirt", "kvm", "incus-admin"}
 
 
 def local(root, groups, skip):

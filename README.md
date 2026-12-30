@@ -1,189 +1,158 @@
 # startupdiff
 
 [![CI](https://github.com/murshid440/startupdiff/actions/workflows/ci.yml/badge.svg)](https://github.com/murshid440/startupdiff/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/murshid440/startupdiff/blob/main/LICENSE)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
+[![Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey.svg)](#install)
 
-startupdiff compares startup and access settings before and after a command
-on Linux and macOS.
+[Try it](#install) · [What it catches](#what-it-checks) ·
+[Commands](#commands) · [Comparison](#how-it-compares) ·
+[Coverage](docs/coverage.md)
 
-`startupdiff scan` works without an earlier snapshot. It checks cron, systemd,
-sudoers, users and groups. On Linux, the default report filters out individual
-system files that match installed package records and shows counts instead.
+**What did that install script — or that AI agent — leave behind?**
+
+`git diff` shows what changed inside your repository. It does not show the
+cron job, the new SSH key, the MCP server, the shell startup line or the
+command now sitting in `~/.local/bin`. startupdiff compares startup and
+access settings before and after a command on Linux and macOS, and prints
+what is different, grouped by what it means. Python 3.9+, no dependencies,
+no root, no network requests.
+
+- **Runs by itself** — cron, systemd/launchd, shell startup, hooks, MCP servers
+- **Grants access** — SSH keys/config, sudoers, privileged accounts, sandbox mode
+- **Changed settings** — global Git and agent configuration
+- **Other** — listening ports, installed commands, package metadata
+
+![startupdiff run demo](docs/demo.gif)
+
+*Example output, matching the confined-fixture tests. Line contents are
+redacted to counts; the tool never shows secrets.*
 
 ## Install
 
-Requires Python 3.9 or later, Git and pipx.
+Requires Python 3.9 or later.
 
 ```sh
-pipx install git+https://github.com/murshid440/startupdiff
+pipx install startupdiff        # or: uv tool install startupdiff
 ```
 
-## Usage
+From source, before the first PyPI release or to track `main`:
+
+```sh
+pipx install git+https://github.com/murshid440/startupdiff@v0.1.1
+```
+
+## 30-second example
+
+Wrap any installer, setup script or agent session:
+
+```console
+$ startupdiff run -- sh install.sh
+2 things will now run by themselves, 1 grants access
+Runs by itself
+  added Cron /etc/cron.d frobnicate  | undo: vi /etc/cron.d/frobnicate
+  changed Shell startup ~/.bashrc [1 line redacted]  | undo: vi ~/.bashrc
+Grants access
+  added SSH keys ~/.ssh/authorized_keys [1 line redacted]  | undo: vi ~/.ssh/authorized_keys
+Other
+  added Installed command ~/.local/bin frobnicate  | undo: vi ~/.local/bin/frobnicate
+Command exit 0
+```
+
+Exit code is **1** when anything that runs by itself or grants access was
+added or changed, so it drops into CI and shell scripts. Undo lines are
+suggestions for you to review — the tool never runs them and never deletes
+anything.
+
+## Commands
 
 | Command | Use |
 | --- | --- |
+| `startupdiff run -- COMMAND ARG ...` | Save the pre-run baseline (replacing any saved snapshot), run the command, report what changed. |
 | `startupdiff snapshot` | Save a baseline, replacing the previous one. |
 | `startupdiff diff` | Compare the same home and working directory with that baseline. |
-| `startupdiff scan` | List current findings without reading or writing a baseline. |
-| `startupdiff run -- COMMAND ARG ...` | Save a baseline, run the command directly, then compare against the in-memory baseline. |
+| `startupdiff scan` | List current findings with no baseline. Package-owned system files and installed commands are counted, not listed; `--all` expands them. |
+| `startupdiff --version` | Print the version. |
 
-Add `--json` before the command separator for machine-readable findings,
-skipped sources and, for `run`, the child exit status. Plain reports count unread places once across both
-observations. Use `--verbose` to list individual gaps.
+Add `--json` for machine-readable findings, skipped sources and, for `run`,
+the child exit status. `--verbose` lists places that could not be read —
+check those even on exit 0, an unreadable source can hide changes.
 
-By default, `scan` groups system files whose contents match local package
-records. Each group shows how many of those files are flagged. Use `scan --all`
-to expand them. Unowned files, modified files and files without proof of a
-match stay visible. A warning explains when package verification is unavailable.
+Exit codes: **0** nothing that runs by itself or grants access changed
+(in `scan`, verified unchanged package files do not count); **1** something
+did; **2** usage/state error or a failed child command. Removals alone
+never exit 1.
 
-For accounts, `scan` shows UID 0, users with login shells, users in privileged
-groups, privileged groups with listed members and duplicate names. It counts
-the rest on one line.
-Use `scan --all` to expand both summaries. Neither `diff` nor `run` hides changes.
+## What it checks
 
-JSON includes every finding. For checked files, `owned` is true or false and
-`modified` indicates a mismatch with a recorded checksum. For recognized
-systemd links the rules below also count as a match. A null value means
-unknown or inapplicable. Package status is separate from the snapshot.
+Cron and user crontab; systemd units/timers and launchd agents/daemons;
+desktop autostart, `ld.so.preload`, udev rules; shell and environment
+startup files; sudoers; SSH keys and config; local users/groups and
+privileged membership; Git hooks and executable Git config; Claude Code
+hooks/permissions/MCP servers; Codex MCP servers and sandbox mode;
+executables in `~/.local/bin`, `~/bin` and `~/.cargo/bin`; listening TCP/UDP
+ports; global npm/pip/Homebrew package metadata. On Linux, system files
+that match installed package records are grouped in `scan` so the report
+stays readable.
 
-**This check provides no sandbox.** A hostile process with your rights can edit
-the snapshot. The command you supply to `run` has your full privileges and
-network access. Child output passes through unchanged and may contain secrets
-or terminal controls. With `--json`, both child streams go to stderr so stdout
-contains only the JSON report.
+Full coverage table, report semantics, limits and snapshot format:
+[docs/coverage.md](docs/coverage.md).
 
-## Terminal demo
+## Honest limits
 
-Captured with the CLI test fixture on a fake home, project and system root.
-The fixture supplied empty command results. Its sample script added a cron
-file, one shell line, an SSH key and an MCP server. The prompts abbreviate the
-interpreter and temporary paths.
+**This check provides no sandbox.** The command you pass to `run` has your
+full privileges and network access, and a hostile process with your rights
+can edit the snapshot. startupdiff is a receipt, not a guardrail: it tells
+you what changed, after the fact, in the places it knows to look. Disabled
+units, comments and restrictive settings can trigger findings; transient
+changes and custom prefixes can be missed. Collectors make no network
+requests, request no privilege escalation, and store only digests and
+sanitized names — never file contents, setting values or secrets.
 
-```console
-$ startupdiff run -- python3 demo.py
-3 things will now run by themselves, 1 grants access
-Runs by itself
-  added Agent config .mcp.json MCP server demo  | undo: vi .mcp.json  # server demo
-  added Cron /etc/cron.d demo  | undo: vi /etc/cron.d/demo
-  added Shell startup ~/.bashrc [1 line redacted]  | undo: vi ~/.bashrc
-Grants access
-  added SSH keys ~/.ssh/authorized_keys [1 line redacted]  | undo: vi ~/.ssh/authorized_keys
-Changed settings
-  added Agent config .mcp.json  | undo: vi .mcp.json
-Command exit 0
-$ echo $?
-1
-$ startupdiff scan
-Runs by itself
-  present Agent config .mcp.json MCP server demo  | undo: vi .mcp.json  # server demo
-  present Cron /etc/cron.d demo  | undo: vi /etc/cron.d/demo
-  present Shell startup ~/.bashrc [1 line redacted]  | undo: vi ~/.bashrc
-Grants access
-  present SSH keys ~/.ssh/authorized_keys [1 line redacted]  | undo: vi ~/.ssh/authorized_keys
-Changed settings
-  present Agent config .mcp.json  | undo: vi .mcp.json
-$ echo $?
-1
+## How it compares
+
+| Tool | When it acts | Platforms | Covers / limits |
+| --- | --- | --- | --- |
+| **startupdiff** | After the fact: `scan` anytime, or diff around one command | Linux, macOS | Cron, systemd/launchd, shell startup, sudoers, `authorized_keys`, users/groups, Git hooks and risky Git settings, Claude Code/Codex hooks, permissions and MCP servers, installed commands, listening ports, global packages. Groups unchanged package-owned system files on Linux. Line counts, never line contents. No daemon, no root, no blocking, no Windows. |
+| [leftbehind](https://github.com/onetwothird/leftbehind) | After the fact: diff around a command, or a receipt per Claude Code session | Windows, macOS, Linux | Single Rust binary. Global packages, shell/Git/SSH/npm/cloud/agent settings, MCP for Claude Code, Cursor, Gemini and Windsurf, listening programs, startup items, cron/scheduled tasks. Receipts can include the actual new lines, secrets redacted best-effort. |
+| [KnockKnock](https://objective-see.org/products/knockknock.html) | On-demand scan; compares two saved scans | macOS | GUI catalogue of persistent software: launch items, browser extensions, authorization plugins, cron and more, with code-signing info and JSON export. Not a before/after command diff; no Linux or agent-config focus. |
+| [BlockBlock](https://objective-see.org/products/blockblock.html) | Continuously, at install time | macOS | Always-on monitor that alerts and can block persistence installs. Needs system privileges and Full Disk Access. Prevention, where startupdiff is reporting. |
+| [try](https://github.com/binpash/try) | Before the fact: overlay, then commit or discard | Linux | Shows every file change a command makes, then applies or throws it away. Network still allowed; not for commands you do not trust. Sees all files but assigns no meaning; no macOS, ports or accounts view. |
+
+The before/after receipt idea is not unique — leftbehind has it too, plus
+Windows and more MCP clients. startupdiff's ground is depth on Unix system
+state (systemd trees and timers, sudoers, accounts, other users' SSH keys),
+the baseline-free `scan`, package-ownership noise reduction, stricter
+redaction, and the CI-friendly exit code. Cursor/Gemini/Windsurf MCP
+coverage and an optional Claude Code session hook are the obvious next
+steps.
+
+## FAQ
+
+**Does it need root?** No. Places it cannot read are reported as skipped,
+never silently ignored.
+
+**Does it block anything?** No. It reports after the fact and never runs
+its own undo suggestions.
+
+**Windows?** No — Linux and macOS only.
+
+**Will it flag legitimate software?** Yes. Findings are indicators, not
+verdicts; unchanged package-owned files are grouped to cut the noise.
+
+## Development
+
+```sh
+python3 -m unittest discover
 ```
 
-The file and its MCP definition are tracked separately. A file edit can
-change unrelated settings while leaving the server definition intact.
+Security reports: see [SECURITY.md](SECURITY.md).
 
-## Reading a report
+## Releasing
 
-- **Runs by itself** covers scheduled jobs, startup files, hooks and MCP servers.
-- **Grants access** covers SSH, privilege rules, permissions and sandbox mode.
-- **Changed settings** covers global Git and agent configuration files.
-- **Other** covers TCP listeners, bound UDP endpoints and package metadata.
+PyPI publishing is prepared but not live yet; see
+[docs/releasing.md](docs/releasing.md) for the trusted-publishing setup,
+release steps and the Homebrew tap plan.
 
-Exit **1** means at least one present, added, changed or unverified item in
-the first two groups, including grouped package files. Removal alone does not trigger it. **2** indicates a
-usage or state error, or a failed child without a higher-priority finding.
-**0** includes successful snapshots and reports without those risk flags.
-Always check `skipped` even on exit 0. An unreadable source can hide changes.
-Previously unread paths and their descendants are marked `unverified` when
-first observed. Current gaps suppress removal claims only within those gaps.
-
-Undo suggestions are manual templates. Replace angle brackets before using
-one. Review the exact change first, especially before stopping services or
-uninstalling packages. The tool never executes a suggestion and keeps no
-backup of the original contents.
-
-Reports show relative filenames and MCP server names with control characters
-removed. Tokens with recognized key prefixes are redacted in these names.
-Other long mixed strings can remain visible.
-Line counts mark withheld text. Digest-only entries have no redaction label.
-Undo suggestions avoid directing edits to a sanitized filename. Detection is
-heuristic, so review names before sharing a report. Listener IDs hash the
-address and port. Use the suggested inspection command to find the owner.
-
-## Coverage and limits
-
-| Area | Checks |
-| --- | --- |
-| Cron | Current user's `crontab -l`, system crontab and `/etc/cron.*`. On macOS the system configuration root is `/private/etc`. |
-| Services | User and system systemd unit trees including timers and drop-ins, plus user, local and system launchd agents and daemons. |
-| Desktop and startup | `*.desktop` under `~/.config/autostart` and `/etc/xdg/autostart`, `/etc/ld.so.preload`, `/etc/rc.local` and udev rules under `/etc`, `/run`, `/lib`, `/usr/lib` and `/usr/local/lib`. |
-| Shell and environment | Common Bash, Zsh, sh, ksh, csh and fish startup paths, profile fragments, `~/.xprofile`, `~/.xsessionrc`, `~/.bash_logout`, `/etc/environment` and `~/.config/environment.d/*.conf`. |
-| Access | System `sudoers` and `sudoers.d`, `~/.ssh/config`, and readable `.ssh/authorized_keys` for the current user, root and discovered local homes. |
-| Accounts | Local users and groups via `/etc/passwd` and `/etc/group` or macOS `dscl`. Tracks names, numeric IDs, shells, home changes and group membership. UID 0, duplicate names and primary or explicit membership in sudo, wheel, admin, docker, lxd, disk, shadow, adm, root, libvirt, kvm, systemd-journal or incus-admin flag access. Malformed rows mark a gap while later rows are checked. Password fields are excluded and the shadow database is never queried. |
-| Git | Current directory's `.git/hooks` including common hooks in linked worktrees, `~/.gitconfig` and `~/.config/git/config`. Separately flags executable `core.hooksPath`, `core.sshCommand`, `core.pager`, shell aliases starting with `!` and `credential.helper`. |
-| Claude Code | Hooks, permissions and MCP servers in `~/.claude/settings{,.local}.json`, `~/.claude.json`, home and project `.mcp.json`, and project `.claude/` files. |
-| Codex | MCP servers and sandbox mode in `~/.codex/config.toml`. Python 3.11+ parses TOML. Earlier versions parse a subset including dotted keys, tables, arrays and inline tables. Unsupported syntax can cause a skip. |
-| Ports | Visible listening TCP and bound UDP endpoints via numeric `ss` on Linux or `lsof` on macOS. |
-| Packages | Global npm manifests, Python dist-info METADATA in site/dist-packages, Homebrew receipts and cask metadata. Searches conventional prefixes under `/usr`, `/usr/local`, `/opt/homebrew`, `/home/linuxbrew/.linuxbrew`, `~/.local` and macOS `/Library/Frameworks/Python.framework/Versions`. |
-
-These are indicators. Disabled units, sample hooks, comments and restrictive
-settings can trigger findings. A digest cannot establish intent, who made a
-change, or whether an entry ran. The check
-can miss transient changes, unlisted accounts, nested groups, custom prefixes, virtual environments,
-redirected hooks, included files and changes to executables referenced
-by unchanged settings. Link text is hashed without following links. A destination
-counts as unread unless an independent check covered it. Changes to a covered
-startup link target count under “Runs by itself”. A path observed to be absent contributes no entry.
-
-Linux package checks use local, read-only `dpkg-query` searches, conffile
-records and per-package md5sums, or RPM ownership and file digest queries.
-Paths and packages are batched where supported. Checks compare file contents
-only. Failed batches leave their entries visible. Package metadata can be
-incomplete or tampered with. For systemd links in the system and user unit
-trees under `/etc`, `/lib` and `/usr/lib`, scan counts a top-level link or a
-`.wants` or `.requires` link as owned when its independently checked target
-matches a package checksum in the same scope and has the same unit name or
-declares the link name as a literal `[Install]` alias. Under `/usr/lib/systemd`
-and `/lib/systemd`, scan also groups package-owned links pointing directly to
-`/dev/null` or a unit matching its package checksum. These checks cannot
-establish who set the link or whether its destination has changed since
-installation. Other links, project and home entries stay visible.
-macOS has no package filter.
-
-Collectors make no network requests and request no privilege escalation. System commands use fixed argument lists, a four-second
-timeout and a combined 1 MiB output limit. Missing commands, nonzero exits
-(including some empty crontabs) and diagnostics count as skips. File reads
-reject special files and symlinks, cap each regular file at 1 MiB and track
-its mode. Traversal stops at 16 nested levels. The entire inventory shares
-limits of 50,000 directory entries and 128 MiB of file input. Each source
-can store up to 12,000 records. Parse and limit failures
-produce skips. Filesystem reads are point-in-time observations and can race
-with other processes.
-
-Snapshots live at `$XDG_STATE_HOME/startupdiff/snapshot.json`, defaulting to
-`~/.local/state/startupdiff/snapshot.json`, with mode `0600`. Only snapshot
-storage is written by the checker. The state contains SHA-256 digests,
-labels, filtered relative filenames and server names, counts, numeric ports
-and skip information, plus the account details and key file paths described
-above. Take a new snapshot after upgrading from formats 1 through 3.
-File contents, setting values, command arguments and raw collector output
-stay out of the snapshot and report. Digests can reveal guesses about predictable inputs.
-Keep the state private.
-
-## Related tools
-
-[onetwothird/leftbehind](https://github.com/onetwothird/leftbehind) is a similar
-before-and-after tool.
-
-Objective-See's [KnockKnock](https://objective-see.org/products/knockknock.html)
-and [BlockBlock](https://objective-see.org/products/blockblock.html) cover
-macOS persistence. [binpash/try](https://github.com/binpash/try) offers sandboxed
-installs.
-
-MIT licensed. See [LICENSE](LICENSE).
+MIT licensed. See
+[LICENSE](https://github.com/murshid440/startupdiff/blob/main/LICENSE).
