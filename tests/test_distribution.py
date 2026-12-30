@@ -19,6 +19,9 @@ class Distribution(unittest.TestCase):
             for name in ("pyproject.toml", "LICENSE", "README.md", "MANIFEST.in", *docs):
                 shutil.copy(name, temp)
             shutil.copytree("startupdiff", Path(temp, "startupdiff"))
+            shutil.copytree("docs", Path(temp, "docs"))
+            shutil.copytree("tests", Path(temp, "tests"),
+                            ignore=shutil.ignore_patterns("__pycache__"))
             Path(temp, "BRIEF.md").write_text("private fixture")
             result = subprocess.run(
                 [sys.executable, "-I", "-B", "-c",
@@ -34,10 +37,11 @@ class Distribution(unittest.TestCase):
             if kind == "wheel":
                 with zipfile.ZipFile(archive) as package:
                     names = package.namelist()
-                    info = "startupdiff-0.1.0.dist-info/"
+                    info = "startupdiff-0.1.1.dist-info/"
                     metadata = BytesParser().parsebytes(package.read(info + "METADATA"))
                     self.assertEqual(metadata["Name"], "startupdiff")
-                    self.assertEqual(metadata["Version"], "0.1.0")
+                    self.assertEqual(metadata["Version"], "0.1.1")
+                    self.assertEqual(metadata["License-Expression"], "MIT")
                     self.assertEqual(metadata["Requires-Python"], ">=3.9")
                     scripts = ConfigParser()
                     scripts.read_string(package.read(info + "entry_points.txt").decode())
@@ -48,6 +52,9 @@ class Distribution(unittest.TestCase):
                     names = package.getnames()
                 for doc in docs:
                     self.assertTrue(any(Path(n).name == doc for n in names), doc)
+                for shipped in ("tests/__init__.py", "tests/scan_fixture.py",
+                                "docs/coverage.md"):
+                    self.assertTrue(any(n.endswith(shipped) for n in names), shipped)
             self.assertTrue(any(n.endswith("startupdiff/collect.py") for n in names))
             self.assertFalse(any(Path(n).name == "BRIEF.md" for n in names))
 

@@ -200,7 +200,7 @@ class Review(test_cli.Confined):
         self.assertNotIn("stock", out)
         self.assertIn("edited", out)
         self.assertIn("extra", out)
-        self.assertIn("1 flagged", out)
+        self.assertIn("1 unchanged package files", out)
         self.assertEqual(len([a for a in calls if "-S" in a]), 1)
         self.assertIn("stock", self.cli("scan", "--all")[1])
         rows = json.loads(self.cli("scan", "--json")[1])["findings"]
@@ -276,7 +276,7 @@ class Review(test_cli.Confined):
         self.command = query
         data = json.loads(self.cli("scan", "--json")[1])
         self.assertFalse(data["skipped"])
-        self.assertIn("2 flagged", self.cli("scan")[1])
+        self.assertIn("2 unchanged package files", self.cli("scan")[1])
 
     def test_unusual_names(self):
         base = self.home / ".config/systemd/user"
@@ -467,7 +467,7 @@ class Review(test_cli.Confined):
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(path)
         out = self.cli("scan")[1]
-        self.assertIn("4 flagged", out)
+        self.assertIn("4 unchanged package files", out)
         self.assertIn("wrong.service", out)
         for args in [("scan", "--all"), ("diff",)]:
             self.assertIn("default.target.wants/demo.service", self.cli(*args)[1])
@@ -511,7 +511,7 @@ class Review(test_cli.Confined):
             code, out = self.cli("run", "--json", "--", "sample")
         self.assertEqual(code, 1)
         self.assertTrue(json.loads(out)["findings"][0]["owned"])
-        self.assertIn("2 flagged", self.cli("scan")[1])
+        self.assertIn("2 unchanged package files", self.cli("scan")[1])
 
     def test_rpm_batch_error(self):
         for name in ("first", "second"):
@@ -559,7 +559,7 @@ class Review(test_cli.Confined):
         with patch("subprocess.run", side_effect=install):
             run = self.cli("run", "--", "sample")[1]
         out = self.cli("scan", "--verbose")[1]
-        self.assertIn("3 flagged", out)
+        self.assertIn("3 unchanged package files", out)
         self.assertNotIn("ownership", out)
         for name in ("unknown.service", "outside.service"):
             self.assertIn(name, out)
@@ -592,7 +592,7 @@ class Review(test_cli.Confined):
         out = self.cli("scan")[1]
         self.assertCountEqual(searches, [base + r"system-systemd\\x2dcryptsetup.slice",
                                          base + r"test\*\?\[a].service"])
-        self.assertIn("2 flagged", out)
+        self.assertIn("2 unchanged package files", out)
 
     def test_disabled_privileged_user_is_visible(self):
         self.add(self.root / "etc/passwd", "service:x:5:6::/srv:/usr/sbin/nologin\n")
