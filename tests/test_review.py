@@ -90,6 +90,8 @@ class Review(test_cli.Confined):
     def test_pipe(self):
         for stage in ("write", "flush"):
             stream = Mock()
+            stream.fileno.side_effect = io.UnsupportedOperation
+            stream.isatty.return_value = False
             getattr(stream, stage).side_effect = BrokenPipeError
             with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(io.StringIO()) as err:
                 main(["scan"], factory=self.factory, folder=self.folder)
