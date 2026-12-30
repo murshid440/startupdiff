@@ -40,6 +40,7 @@ jobs:
       - run: python -m pip wheel --no-build-isolation --no-deps . -w dist
       - name: Install and scan a fixture
         run: |
+          export PIPX_HOME="$RUNNER_TEMP/pipx" PIPX_BIN_DIR="$RUNNER_TEMP/pipx-bin"
           python -m pip install pipx
           python -m pipx install --python "$(command -v python)" dist/*.whl
           export PATH="$(python -m pipx environment --value PIPX_BIN_DIR):$PATH"
