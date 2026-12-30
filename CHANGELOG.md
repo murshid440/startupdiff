@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
 - Scan startup and access settings on Linux and macOS without a baseline.
 - Compare snapshots with `snapshot` and `diff`, or use `run` to check changes around a command.
