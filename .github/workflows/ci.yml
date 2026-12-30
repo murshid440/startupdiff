@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-24.04, macos-latest]
         python: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14']
         # Use Intel runners for older Python builds on macOS.
         exclude:
@@ -50,6 +50,7 @@ jobs:
           cd fixture/project
           status=0
           HOME="$fixture/home" PYTHONPATH="$fixture" startupdiff scan --json > report.json || status=$?
+          echo "scan exit $status"; head -c 2000 report.json; echo
           test "$status" -le 1
           python - <<'PY'
           import json
