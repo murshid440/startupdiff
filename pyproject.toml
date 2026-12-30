@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "startupdiff"
+version = "0.1.0"
+description = "Scan startup and access settings or compare them before and after a command"
+requires-python = ">=3.9"
+license = {file = "LICENSE"}
+readme = "README.md"
+dependencies = []
+authors = [{name = "Murshid"}]
+classifiers = [
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+
+[project.urls]
+Homepage = "https://github.com/murshid440/startupdiff"
+Repository = "https://github.com/murshid440/startupdiff"
+Issues = "https://github.com/murshid440/startupdiff/issues"
+
+[project.scripts]
+startupdiff = "startupdiff.__main__:main"
+
+[tool.setuptools]
+packages = ["startupdiff"]
