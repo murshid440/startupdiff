@@ -3,11 +3,11 @@
 [![CI](https://github.com/murshid440/startupdiff/actions/workflows/ci.yml/badge.svg)](https://github.com/murshid440/startupdiff/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/murshid440/startupdiff/blob/main/LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
-[![Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey.svg)](#install)
+[![Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey.svg)](https://github.com/murshid440/startupdiff#install)
 
-[Try it](#install) · [What it catches](#what-it-checks) ·
-[Commands](#commands) · [Comparison](#how-it-compares) ·
-[Coverage](docs/coverage.md)
+[Try it](https://github.com/murshid440/startupdiff#install) · [What it catches](https://github.com/murshid440/startupdiff#what-it-checks) ·
+[Commands](https://github.com/murshid440/startupdiff#commands) · [Comparison](https://github.com/murshid440/startupdiff#how-it-compares) ·
+[Coverage](https://github.com/murshid440/startupdiff/blob/main/docs/coverage.md)
 
 **What did that install script — or that AI agent — leave behind?**
 
@@ -23,7 +23,7 @@ no root, no network requests.
 - **Changed settings** — global Git and agent configuration
 - **Other** — listening ports, installed commands, package metadata
 
-![startupdiff run demo](docs/demo.gif)
+![startupdiff run demo](https://raw.githubusercontent.com/murshid440/startupdiff/main/docs/demo.gif)
 
 *Example output, matching the confined-fixture tests. Line contents are
 redacted to counts; the tool never shows secrets.*
@@ -33,13 +33,14 @@ redacted to counts; the tool never shows secrets.*
 Requires Python 3.9 or later.
 
 ```sh
-pipx install git+https://github.com/murshid440/startupdiff
+pipx install startupdiff        # or: uv tool install startupdiff
 ```
 
-Once a release is [on PyPI](https://pypi.org/project/startupdiff/):
+If that reports no such package (the first PyPI release may not be out yet),
+or to track `main`, install from GitHub:
 
 ```sh
-pipx install startupdiff        # or: uv tool install startupdiff
+pipx install git+https://github.com/murshid440/startupdiff
 ```
 
 ## 30-second example
@@ -96,7 +97,7 @@ that match installed package records are grouped in `scan` so the report
 stays readable.
 
 Full coverage table, report semantics, limits and snapshot format:
-[docs/coverage.md](docs/coverage.md).
+[docs/coverage.md](https://github.com/murshid440/startupdiff/blob/main/docs/coverage.md).
 
 ## Honest limits
 
@@ -146,13 +147,12 @@ verdicts; unchanged package-owned files are grouped to cut the noise.
 python3 -m unittest discover
 ```
 
-Security reports: see [SECURITY.md](SECURITY.md).
+Security reports: see [SECURITY.md](https://github.com/murshid440/startupdiff/blob/main/SECURITY.md).
 
 ## Releasing
 
-PyPI publishing is prepared but not live yet; see
-[docs/releasing.md](docs/releasing.md) for the trusted-publishing setup,
-release steps and the Homebrew tap plan.
+Releases reach PyPI through trusted publishing; see
+[docs/releasing.md](https://github.com/murshid440/startupdiff/blob/main/docs/releasing.md).
 
 MIT licensed. See
 [LICENSE](https://github.com/murshid440/startupdiff/blob/main/LICENSE).
