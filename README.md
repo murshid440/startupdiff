@@ -36,8 +36,7 @@ Requires Python 3.9 or later.
 pipx install startupdiff        # or: uv tool install startupdiff
 ```
 
-If that reports no such package (the first PyPI release may not be out yet),
-or to track `main`, install from GitHub:
+If the package is not found, or to track `main`, install from GitHub:
 
 ```sh
 pipx install git+https://github.com/murshid440/startupdiff
@@ -151,7 +150,7 @@ Security reports: see [SECURITY.md](https://github.com/murshid440/startupdiff/bl
 
 ## Releasing
 
-Releases reach PyPI through trusted publishing; see
+The release process, using PyPI trusted publishing, is described in
 [docs/releasing.md](https://github.com/murshid440/startupdiff/blob/main/docs/releasing.md).
 
 MIT licensed. See
