@@ -240,6 +240,14 @@ for path, value in [
             self.assertEqual(main(["diff", "--json"], factory=self.factory, folder=self.folder), 2)
         self.assertNotIn(SECRET, output.getvalue())
 
+    def test_capture_kill_refused(self):
+        # macOS refuses killpg with EPERM when the group has only exited
+        # processes. The original failure must still be what is raised.
+        with patch("os.killpg", side_effect=PermissionError):
+            with self.assertRaises(ValueError):
+                capture([sys.executable, "-I", "-B", "-c", "print('x'*50000)"],
+                        cwd=str(self.base), limit=512)
+
     def test_capture(self):
         def run(src, **kw):
             return capture([sys.executable, "-I", "-B", "-c", src], cwd=str(self.base), **kw)

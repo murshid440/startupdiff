@@ -148,6 +148,7 @@ def capture(argv, timeout=4, limit=LIMIT, cwd="/"):
         except BaseException:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
+                # macOS reports EPERM for a group with only exited processes.
                 pass
             raise
